@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex,nofollow">
+  <meta name="description" content="캠퍼스명과 휴강 기간을 입력해 디랩코딩학원 겨울방학 안내문을 내려받습니다.">
+  <title>겨울방학 안내 생성기 · D.LAB</title>
+  <link rel="icon" type="image/png" href="logo.png">
+  <link rel="stylesheet" href="style.css">
+  <script type="module" src="main.mjs"></script>
+</head>
+<body>
+  <div class="workspace">
+    <header class="masthead">
+      <img src="logo.png" alt="D.LAB" width="60" height="29">
+      <h1>겨울방학 안내 생성기</h1>
+    </header>
+    <main class="layout">
+      <aside class="sidebar" aria-label="안내문 만들기">
+        <form id="schedule-form" aria-labelledby="input-title">
+          <h2 id="input-title">안내 정보</h2>
+          <div class="field">
+            <label for="campus">캠퍼스명</label>
+            <input id="campus" name="campus" type="text" maxlength="28" placeholder="예: 대치캠퍼스" autocomplete="off" required>
+          </div>
+          <div class="field">
+            <label for="start">휴강 시작일</label>
+            <input id="start" name="start" type="date" required>
+          </div>
+          <div class="field">
+            <label for="end">휴강 종료일</label>
+            <input id="end" name="end" type="date" aria-describedby="restart-help field-error" required>
+          </div>
+          <p id="restart-help" class="hint">수업 재개일은 휴강 종료 다음 날로 표시됩니다.</p>
+          <p id="field-error" class="error" role="alert" hidden></p>
+        </form>
+        <section class="downloads" aria-labelledby="download-heading">
+          <h2 id="download-heading">다운로드</h2>
+          <div class="download-grid">
+            <button type="button" data-format="kakao" disabled><span>카카오 캐러셀</span><small>PNG · 3:4</small></button>
+            <button type="button" data-format="square" disabled><span>정사각형</span><small>PNG · 1:1</small></button>
+            <button type="button" data-format="a4" disabled><span>A4 인쇄용</span><small>PDF · 300 dpi</small></button>
+            <button type="button" data-format="a3" disabled><span>A3 인쇄용</span><small>PDF · 300 dpi</small></button>
+          </div>
+          <p class="hint" id="download-status" role="status" aria-live="polite">안내 정보를 모두 입력하면 다운로드할 수 있습니다.</p>
+        </section>
+      </aside>
+      <section class="preview" aria-labelledby="preview-heading">
+        <div class="preview-head">
+          <h2 id="preview-heading">실시간 미리보기</h2>
+          <span id="sample" class="sample">예시 일정</span>
+        </div>
+        <div class="poster-wrap">
+          <canvas id="poster" width="1200" height="1600" aria-label="겨울방학 안내문 미리보기"></canvas>
+          <p id="poster-empty" hidden>휴강 시작일과 종료일을 확인해 주세요.</p>
+        </div>
+        <p id="preview-status" class="sr-only" role="status" aria-live="polite"></p>
+        <noscript>안내문을 생성하려면 브라우저에서 JavaScript를 켜 주세요.</noscript>
+      </section>
+    </main>
+  </div>
+</body>
+</html>
