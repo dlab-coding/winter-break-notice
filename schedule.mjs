@@ -1,65 +1,47 @@
+// 캠퍼스명과 날짜를 안내문에 들어갈 값으로 바꾼다. 화면 코드와 분리해 두어 따로 시험할 수 있다
 const DAY = 86_400_000;
 export const weekdays = ["일", "월", "화", "수", "목", "금", "토"];
 
-function parseISO(value) {
+export function parseISO(value) {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return null;
-  const stamp = Date.parse(value + "T00:00:00Z");
-  return Number.isFinite(stamp) && new Date(stamp).toISOString().slice(0, 10) === value ? stamp : null;
+  const t = Date.parse(value + "T00:00:00Z");
+  return Number.isFinite(t) && iso(t) === value ? t : null;
 }
-
-function parts(stamp) {
-  const date = new Date(stamp);
-  return [date.getUTCFullYear(), date.getUTCMonth() + 1, date.getUTCDate(), date.getUTCDay()];
+export const iso = t => new Date(t).toISOString().slice(0, 10);
+export function nextDay(value) {
+  const t = parseISO(value);
+  return t === null ? "" : iso(t + DAY);
 }
+const month = t => new Date(t).getUTCMonth() + 1;
+const date = t => new Date(t).getUTCDate();
+const day = t => new Date(t).getUTCDay();
+const short = t => `${month(t)}.${date(t)}(${weekdays[day(t)]})`;
 
-function monthLabel(stamp) {
-  const [year, month] = parts(stamp);
-  return year + "년 " + month + "월";
-}
-
-function shortDate(stamp) {
-  const [, month, day, weekday] = parts(stamp);
-  return month + "/" + day + "(" + weekdays[weekday] + ")";
-}
-
+// "대치", "대치캠퍼스", "디랩AI학원 대치캠퍼스" 모두 "대치캠퍼스"가 된다
 export function cleanCampus(value) {
-  const name = value.trim().replace(/^디랩코딩학원\s*/, "").trim();
-  return name && (name.endsWith("캠퍼스") ? name : name + "캠퍼스");
+  const name = value.replace(/\s+/g, " ").trim().replace(/^(디랩\s*(AI|코딩)?\s*학원|디랩|D\.?LAB)\s*/i, "").trim();
+  return name && (/(캠퍼스|센터|본원|지점)$/.test(name) ? name : name + "캠퍼스");
 }
 
-export function getSchedule(campusValue, startValue, endValue) {
-  const start = parseISO(startValue);
-  const end = parseISO(endValue);
-  if (start === null || end === null) return { missing: true };
-  if (end < start) return { error: "휴강 종료일은 시작일과 같거나 이후여야 합니다." };
-  const resume = end + DAY;
-  const [year, month, date, weekday] = parts(resume);
-  const startWeek = start - parts(start)[3] * DAY;
-  const entireWeeks = Math.max(2, Math.floor((resume - startWeek) / (7 * DAY)) + 1);
-  const endWeek = startWeek + (entireWeeks - 1) * 7 * DAY;
-  const omit = entireWeeks > 4;
-  const rows = omit ? [startWeek, null, endWeek] :
-    Array.from({ length: entireWeeks }, (_, i) => startWeek + i * 7 * DAY);
-  const anchor = monthLabel(start);
-  const leading = monthLabel(startWeek);
-  const trailing = monthLabel(endWeek + 6 * DAY);
-  const calendar = rows.map(row => row === null ? null : Array.from({ length: 7 }, (_, col) => {
-    const stamp = row + col * DAY;
-    const [, month, day] = parts(stamp);
+export function getSchedule({ campus, start, end, resume }) {
+  const s = parseISO(start), e = parseISO(end), r = resume ? parseISO(resume) : e === null ? null : e + DAY;
+  if (s === null || e === null || r === null) return { missing: true };
+  if (e < s) return { error: "휴강 종료일은 시작일과 같거나 그 뒤여야 합니다.", field: "end" };
+  if (r <= e) return { error: "정상수업 시작일은 휴강 종료일보다 뒤여야 합니다.", field: "resume" };
+  if (e - s > 92 * DAY) return { error: "휴강 기간이 석 달을 넘습니다. 연도를 확인해 주세요.", field: "end" };
+  if (r - e > 14 * DAY) return { error: "정상수업 시작일이 종료일과 2주 넘게 떨어져 있습니다. 날짜를 확인해 주세요.", field: "resume" };
+  // "정상수업일" 글자가 달력 맨 아래에 붙으므로 마지막 줄은 항상 수업을 다시 시작하는 주다
+  let first = s - day(s) * DAY, weeks = Math.floor((r - first) / (7 * DAY)) + 1;
+  if (weeks < 2) { first -= 7 * DAY; weeks = 2; }
+  const last = first + (weeks - 1) * 7 * DAY;
+  // 5주 이상이면 첫 주·마지막 주만 보여 주고 가운데는 한 줄로 줄인다
+  const starts = weeks > 4 ? [first, null, last] : Array.from({ length: weeks }, (_, i) => first + i * 7 * DAY);
+  const rows = starts.map(w => w === null ? null : weekdays.map((_, i) => {
+    const t = w + i * DAY;
     return {
-      label: monthLabel(stamp) === anchor ? String(day) : month + "/" + day,
-      status: stamp === resume ? "resume" : stamp >= start && stamp <= end ? "break" : "regular",
-      weekday: col
+      label: month(t) === month(s) ? String(date(t)) : `${month(t)}/${date(t)}`,
+      status: t >= s && t <= e ? "off" : t > e && t < r ? "gap" : t >= r && t < r + (7 - day(r)) * DAY ? "on" : "plain"
     };
   }));
-  const campus = cleanCampus(campusValue);
-  const special = month === 1 && date === 1 ? "·신정" : "";
-  return {
-    campus,
-    brand: "디랩코딩학원 " + (campus || "○○캠퍼스"),
-    period: shortDate(start) + " ~ " + shortDate(end),
-    resume: year + "년 " + month + "월 " + date + "일(" + weekdays[weekday] + special + ") 정상 수업",
-    month: leading === trailing ? leading : leading + (omit ? " ~ " : " · ") + trailing,
-    startValue, endValue, calendar
-  };
+  return { campus: cleanCampus(campus), period: s === e ? short(s) : `${short(s)}~${short(e)}`, rows, start, end };
 }
