@@ -1,56 +1,31 @@
-function toBlob(canvas, type, quality) {
-  return new Promise((resolve, reject) => canvas.toBlob(
-    blob => blob ? resolve(blob) : reject(new Error("이미지를 생성할 수 없습니다.")), type, quality
-  ));
-}
+const toBlob = (canvas, type, quality) => new Promise((ok, no) =>
+  canvas.toBlob(b => b ? ok(b) : no(new Error("이미지를 만들 수 없습니다.")), type, quality));
 
-async function makePDF(canvas, dimensions) {
-  const jpeg = new Uint8Array(await (await toBlob(canvas, "image/jpeg", .98)).arrayBuffer());
-  const points = dimensions.map(n => (n * 72 / 25.4).toFixed(4));
-  const encoder = new TextEncoder();
-  const parts = [];
-  const offsets = [0];
-  let length = 0;
-  function append(value) {
-    const bytes = typeof value === "string" ? encoder.encode(value) : value;
-    parts.push(bytes);
-    length += bytes.length;
-  }
-  function object(id, segments) {
-    offsets[id] = length;
-    append(id + " 0 obj\n");
-    segments.forEach(append);
-    append("\nendobj\n");
-  }
-  append("%PDF-1.4\n");
-  append(new Uint8Array([37, 226, 227, 207, 211, 10]));
-  object(1, ["<< /Type /Catalog /Pages 2 0 R >>"]);
-  object(2, ["<< /Type /Pages /Kids [3 0 R] /Count 1 >>"]);
-  object(3, ["<< /Type /Page /Parent 2 0 R /MediaBox [0 0 " + points.join(" ") +
-    "] /Resources << /XObject << /Poster 4 0 R >> >> /Contents 5 0 R >>"]);
-  object(4, ["<< /Type /XObject /Subtype /Image /Width " + canvas.width + " /Height " + canvas.height +
-    " /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length " + jpeg.length + " >>\nstream\n",
-    jpeg, "\nendstream"]);
-  const draw = "q\n" + points[0] + " 0 0 " + points[1] + " 0 0 cm\n/Poster Do\nQ\n";
-  object(5, ["<< /Length " + encoder.encode(draw).length + " >>\nstream\n", draw, "endstream"]);
-  const xref = length;
-  append("xref\n0 6\n0000000000 65535 f \n");
-  offsets.slice(1).forEach(offset => append(String(offset).padStart(10,"0") + " 00000 n \n"));
-  append("trailer\n<< /Size 6 /Root 1 0 R >>\nstartxref\n" + xref + "\n%%EOF\n");
+// 그림 한 장이 들어간 한 쪽짜리 PDF. 종이 크기는 mm로 정확히 맞춘다
+async function toPDF(canvas, mm) {
+  const jpg = new Uint8Array(await (await toBlob(canvas, "image/jpeg", .95)).arrayBuffer());
+  const [w, h] = mm.map(n => (n * 72 / 25.4).toFixed(3)), enc = new TextEncoder(), parts = [], at = [];
+  let size = 0;
+  const add = v => { const b = typeof v === "string" ? enc.encode(v) : v; parts.push(b); size += b.length; };
+  const obj = (...body) => { at.push(size); add(`${at.length} 0 obj\n`); body.forEach(add); add("\nendobj\n"); };
+  const draw = `q ${w} 0 0 ${h} 0 0 cm /P Do Q`;
+  add("%PDF-1.4\n"); add(new Uint8Array([37, 226, 227, 207, 211, 10]));
+  obj("<< /Type /Catalog /Pages 2 0 R >>");
+  obj("<< /Type /Pages /Kids [3 0 R] /Count 1 >>");
+  obj(`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${w} ${h}] /Resources << /XObject << /P 4 0 R >> >> /Contents 5 0 R >>`);
+  obj(`<< /Type /XObject /Subtype /Image /Width ${canvas.width} /Height ${canvas.height} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ${jpg.length} >>\nstream\n`, jpg, "\nendstream");
+  obj(`<< /Length ${draw.length} >>\nstream\n${draw}\nendstream`);
+  const xref = size;
+  add(`xref\n0 ${at.length + 1}\n0000000000 65535 f \n` + at.map(n => String(n).padStart(10, "0") + " 00000 n \n").join(""));
+  add(`trailer\n<< /Size ${at.length + 1} /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF\n`);
   return new Blob(parts, { type: "application/pdf" });
 }
 
-export function encodePoster(canvas, format) {
-  return format.extension === "pdf" ? makePDF(canvas, format.mm) : toBlob(canvas, "image/png");
-}
+export const encode = (canvas, format) => format.ext === "pdf" ? toPDF(canvas, format.mm) : toBlob(canvas, "image/png");
 
-export function saveDownload(blob, name) {
-  const url = URL.createObjectURL(blob);
-  const anchor = document.createElement("a");
-  anchor.href = url;
-  anchor.download = name;
-  document.body.append(anchor);
-  anchor.click();
-  anchor.remove();
-  setTimeout(() => URL.revokeObjectURL(url), 30_000);
+export function save(blob, name) {
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob); a.download = name;
+  document.body.append(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 30_000);
 }
